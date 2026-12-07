@@ -14,6 +14,8 @@ import os
 import re
 import subprocess
 
+from configuracion import IDIOMA
+
 # Tipo de respuesta -> frases (normalizadas, sin repeticiones seguidas) que la forman.
 TIPOS = {
     "aqui": ["estoy aqui", "aqui estoy", "aqui", "sigo aqui", "estoy aca", "aca", "aca estoy", "estoy por aqui",
@@ -29,6 +31,8 @@ TIPOS = {
     "si": ["si", "vale", "claro", "ok", "okey", "si claro", "venga", "dale", "por supuesto", "exacto", "correcto",
            "claro que si"],
 }
+if IDIOMA == "de":
+    from idioma_de import TIPOS  # noqa: F811
 MAX_POR_TIPO = 8
 FIN_DE_FRASE = re.compile(r"[,.!?;:…]$")
 

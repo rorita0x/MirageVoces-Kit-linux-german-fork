@@ -17,6 +17,8 @@ import random
 import re
 import subprocess
 
+from configuracion import IDIOMA, cargar_config, de_wine
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 
 MONSTRUOS = {
@@ -40,6 +42,27 @@ SUSTOS = [
     ("altavoz", "Muertos por el altavoz de la nave"), ("bracken", "Frases del Bracken"),
     ("bracken_enfado", "Veces que se enfadó el Bracken"),
 ]
+# Gritos de verdad (sobre el texto en minusculas) y lo que, aunque se diga fuerte, no es un susto
+GRITO = r"\b(a{3,}h*|ah{2,}|a+y{2,}|ay ay|socorro|madre m[ií]a|mami|qu[eé] miedo|qu[eé] susto)\b"
+GRITO_AYUDA = r"\b(ayuda|ay[uú]dame|ayudadme|corre+|corred|huye|huid|s[aá]came|cuidado)\b"
+GRITO_TACO = r"\b(joder|hostia|hoscias|ostia|dios|mierda|no no|oh|uh|uy|ay)\b"
+NO_SUSTO = r"\b(hola|voces|prueba|vale|venga|vamos|adi[oó]s)\b"
+TEXTOS = {}   # textos de la pagina en otro idioma (en espanol, tal cual)
+COMO = []     # como sono una respuesta (lo escribe el mod, en espanol) en otro idioma
+
+if IDIOMA == "de":
+    from idioma_de import CAUSAS, COMO, GRITO, GRITO_AYUDA, GRITO_TACO, MONSTRUOS, NO_SUSTO, SUSTOS, TEXTOS  # noqa: F811
+
+
+def _(texto):
+    return TEXTOS.get(texto, texto)
+
+
+def como_sono(texto):
+    for es, otro in COMO:
+        if texto.startswith(es):
+            return otro + texto[len(es):]
+    return texto
 
 
 def leer_jsonl(ruta):
@@ -58,6 +81,7 @@ def leer_jsonl(ruta):
 
 def audio_b64(ruta):
     """El audio en opus pequeño, dentro de la pagina (asi se puede compartir sin mas archivos)."""
+    ruta = de_wine(ruta)  # las rutas que apunta el mod (en Linux: Z:\home\...)
     if not ruta or not os.path.exists(ruta):
         return None
     r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "fatal", "-i", ruta, "-t", "8", "-ac", "1", "-ar", "48000",
@@ -131,12 +155,12 @@ def generar(mirage_dir, nombres=None, salida=None):
     def basura(f):
         """Whisper no sabe escribir un grito: lo deja vacio, pone "¡¡¡¡¡", "¡Suscribete!" o letras en bucle."""
         t = (f.get("texto") or "").strip()
-        letras = re.sub(r"[^a-zñáéíóú]", "", t.lower())
-        return (not letras or "suscr" in letras or "subtitul" in letras
+        letras = re.sub(r"[^a-zñáéíóúäöüß]", "", t.lower())
+        return (not letras or "suscr" in letras or "subtitul" in letras or "untertitel" in letras
                 or len(set(letras)) <= 3 and len(letras) > 6)
 
     def mostrar(f):
-        return "(grito)" if basura(f) else f["texto"]
+        return _("(grito)") if basura(f) else f["texto"]
 
     def de(f, quien):
         return nombre(f["jugador"]) == nombre(quien)
@@ -187,29 +211,31 @@ def generar(mirage_dir, nombres=None, salida=None):
         palabras = n.split()
         if not palabras or len(palabras) > 8:
             return False
-        if re.search(r"\b(a{3,}h*|ah{2,}|a+y{2,}|ay ay|socorro|madre m[ií]a|mami|qu[eé] miedo|qu[eé] susto)\b", n):
+        if re.search(GRITO, n):
             return True
         exclama = "!" in texto
-        if exclama and re.search(r"\b(ayuda|ay[uú]dame|ayudadme|corre+|corred|huye|huid|s[aá]came|cuidado)\b", n):
+        if exclama and re.search(GRITO_AYUDA, n):
             return True
-        return exclama and len(palabras) <= 4 and re.search(r"\b(joder|hostia|hoscias|ostia|dios|mierda|no no|oh|uh|uy|ay)\b", n) is not None
+        return exclama and len(palabras) <= 4 and re.search(GRITO_TACO, n) is not None
 
     def contexto(f):
         """Que paso cerca de ese grito (20 s antes o despues)."""
         cerca = [e for e in eventos if abs(e["t"] - hora(f)) <= 20]
         for e in cerca:
             if e["tipo"] == "muerte" and de(f, e.get("jugador")):
-                return "justo antes de morir" if e["t"] >= hora(f) else "al morir"
+                return _("justo antes de morir") if e["t"] >= hora(f) else _("al morir")
         textos = {
-            "muerte": lambda e: f"cuando murió {nombre(e.get('jugador'))}",
-            "respuesta": lambda e: f"después de que le contestara algo con la voz de {nombre(e.get('jugador'))}",
-            "solo": lambda e: "solo, oyendo una voz",
-            "imita": lambda e: f"con un {MONSTRUOS.get(e.get('detalle'), e.get('detalle'))} imitando a {nombre(e.get('jugador'))} cerca",
-            "puerta": lambda e: "con una voz detrás de la puerta",
-            "walkie": lambda e: "con una voz por el walkie",
-            "cadaver": lambda e: "con un cadáver susurrando",
-            "bracken": lambda e: "con el Bracken encima",
-            "bracken_enfado": lambda e: "con el Bracken persiguiéndole",
+            "muerte": lambda e: _("cuando murió {quien}").format(quien=nombre(e.get('jugador'))),
+            "respuesta": lambda e: _("después de que le contestara algo con la voz de {quien}").format(
+                quien=nombre(e.get('jugador'))),
+            "solo": lambda e: _("solo, oyendo una voz"),
+            "imita": lambda e: _("con un {bicho} imitando a {quien} cerca").format(
+                bicho=MONSTRUOS.get(e.get('detalle'), e.get('detalle')), quien=nombre(e.get('jugador'))),
+            "puerta": lambda e: _("con una voz detrás de la puerta"),
+            "walkie": lambda e: _("con una voz por el walkie"),
+            "cadaver": lambda e: _("con un cadáver susurrando"),
+            "bracken": lambda e: _("con el Bracken encima"),
+            "bracken_enfado": lambda e: _("con el Bracken persiguiéndole"),
         }
         for e in sorted(cerca, key=lambda e: abs(e["t"] - hora(f))):
             if e["tipo"] in textos:
@@ -232,7 +258,7 @@ def generar(mirage_dir, nombres=None, salida=None):
             return False
         # Fuerte no basta: "¡HOLA!" o "prueba de voces" a voces no son sustos.
         texto = (f.get("texto") or "").lower()
-        if re.search(r"\b(hola|voces|prueba|vale|venga|vamos|adi[oó]s)\b", texto):
+        if re.search(NO_SUSTO, texto):
             return False
         return basura(f) or "!" in texto or len(texto.split()) <= 2
 
@@ -258,28 +284,28 @@ def generar(mirage_dir, nombres=None, salida=None):
     premios = []
     if habla:
         j, n = max(habla.items(), key=lambda x: x[1])
-        premios.append(("🗣️", "El más hablador", j, f"{n} frase" + ("s" if n != 1 else "")))
+        premios.append(("🗣️", _("El más hablador"), j, _("{n} frase" if n == 1 else "{n} frases").format(n=n)))
     if por_gritos:
         j, n = max(por_gritos.items(), key=lambda x: x[1])
-        premios.append(("😱", "El más asustadizo", j, f"{n} grito" + ("s" if n != 1 else "")))
+        premios.append(("😱", _("El más asustadizo"), j, _("{n} grito" if n == 1 else "{n} gritos").format(n=n)))
     if muertes:
         primero = min(muertes, key=lambda m: m[5])
-        premios.append(("⚰️", "Primero en caer", nombre(primero[0]), primero[2] or primero[3]))
+        premios.append(("⚰️", _("Primero en caer"), nombre(primero[0]), primero[2] or primero[3]))
         veces = {}
         for m in muertes:
             veces[nombre(m[0])] = veces.get(nombre(m[0]), 0) + 1
         j, n = max(veces.items(), key=lambda x: x[1])
         if n > 1:
-            premios.append(("💀", "Más veces muerto", j, f"{n} veces"))
+            premios.append(("💀", _("Más veces muerto"), j, _("{n} veces").format(n=n)))
     if con_diario:
         vivos = [j for j in jugadores if j not in {nombre(m[0]) for m in muertes}]
         if vivos:
-            premios.append(("🛡️", "Superviviente", ", ".join(vivos), "no murió en toda la noche"))
+            premios.append(("🛡️", _("Superviviente"), ", ".join(vivos), _("no murió en toda la noche")))
 
     # ---------------- HTML ----------------
     h = []
-    h.append(f"""<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Noche del {ini:%d/%m}</title>
+    h.append(f"""<!doctype html><html lang="{IDIOMA}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{_("Noche del {fecha}").format(fecha=f"{ini:%d/%m}")}</title>
 <style>
 :root{{--bg:#0b0d0c;--card:#141816;--line:#232a26;--txt:#e7ece9;--dim:#8d9a93;--acc:#c8ff5a;--red:#ff5a5a}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--txt);font:16px/1.5 system-ui,Segoe UI,sans-serif}}
@@ -310,54 +336,56 @@ function seguido(btn){{
   audios[0]&&audios[0].play();
 }}
 </script></head><body><main>
-<h1>🌙 Noche del {ini:%d/%m/%Y}</h1>
-<p class="sub">{len(jugadores)} jugadores{f" · {len(lunas)} lunas" if lunas else ""} · {ini:%H:%M}–{fin:%H:%M} ({int((fin - ini).total_seconds() // 60)} min)</p>
+<h1>🌙 {_("Noche del {fecha}").format(fecha=f"{ini:%d/%m/%Y}")}</h1>
+<p class="sub">{_("{n} jugadores").format(n=len(jugadores))}{" · " + _("{n} lunas").format(n=len(lunas)) if lunas else ""} · {ini:%H:%M}–{fin:%H:%M} ({int((fin - ini).total_seconds() // 60)} min)</p>
 <div class="chips">{''.join(f'<span>{esc(j)}</span>' for j in jugadores)}</div>""")
     if lunas:
         h.append(f'<div class="chips" style="margin-top:6px">{"".join(f"<span>🪐 {esc(l)}</span>" for l in lunas)}</div>')
 
     if premios:
-        h.append("<h2>🏆 Premios de la noche</h2><div class='grid'>")
+        h.append(f"<h2>{_('🏆 Premios de la noche')}</h2><div class='grid'>")
         for ico, titulo, quien, extra in premios:
             h.append(f'<div class="card premio"><span class="ico">{ico}</span><b>{esc(titulo)}</b>{esc(quien)} '
                      f'<span class="dim">· {esc(extra)}</span></div>')
         h.append("</div>")
 
-    h.append("<h2>💀 Muertes</h2>")
+    h.append(f"<h2>{_('💀 Muertes')}</h2>")
     if not con_diario:
-        h.append('<div class="card dim">Esta partida es de antes de que el mod apuntara las muertes: '
-                 'a partir de ahora saldrán aquí, con sus últimas palabras.</div>')
+        h.append('<div class="card dim">' + _('Esta partida es de antes de que el mod apuntara las muertes: '
+                                               'a partir de ahora saldrán aquí, con sus últimas palabras.') + '</div>')
     elif not muertes:
-        h.append('<div class="card dim">Nadie murió. Sospechoso.</div>')
+        h.append(f'<div class="card dim">{_("Nadie murió. Sospechoso.")}</div>')
     for quien, luna, killer, causa, antes, t_muerte, charla in muertes:
         como = esc(killer) if killer else esc(causa)
         h.append(f'<div class="card"><div class="row"><b class="red">{esc(nombre(quien))}</b>'
                  f'<span class="dim">{esc(luna)} · {como}</span></div>')
         if antes:
-            h.append(f'<div class="dialog"><span class="tag">últimas palabras</span><div class="row">'
+            h.append(f'<div class="dialog"><span class="tag">{_("últimas palabras")}</span><div class="row">'
                      f'<q>{esc(antes[0]["texto"])}</q></div></div>')
         tramo = tramo_seguido([(hora(f), audio_de(f)) for f in charla], t_muerte - 10, t_muerte + 5) if charla else None
         if tramo:
-            h.append(f'<div class="muerte-audio"><span class="tag">🎧 10 s antes · muere · 5 s después</span>'
+            h.append(f'<div class="muerte-audio"><span class="tag">{_("🎧 10 s antes · muere · 5 s después")}</span>'
                      f'<audio controls preload="none" src="data:audio/ogg;base64,{tramo}"></audio>'
                      f'<div class="linea"><span style="left:66.7%"></span></div></div>')
         h.append("</div>")
 
     if respuestas or susurros:
-        h.append("<h2>👂 Le contestó algo que no era humano</h2>")
+        h.append(f"<h2>{_('👂 Le contestó algo que no era humano')}</h2>")
         for e, texto_pregunta, como, pregunta in respuestas:
             voz = nombre(e.get("jugador"))
             h.append(f'<div class="card"><div class="dialog">'
                      f'<span class="tag">{esc(nombre(e.get("otro")))}</span><div class="row"><q>{esc(texto_pregunta)}</q>'
                      f'{reproductor(audio_de(pregunta)) if pregunta else ""}</div>'
                      f'<span class="tag bicho">«{esc(voz)}»</span><div class="row">{reproductor(e.get("archivo"))}'
-                     f'<span class="dim">{esc(como)}… pero no era {esc(voz)}</span></div></div></div>')
+                     f'<span class="dim">{_("{como}… pero no era {voz}").format(como=esc(como_sono(como)), voz=esc(voz))}'
+                     f'</span></div></div></div>')
         for e in susurros:
-            h.append(f'<div class="card"><b>{esc(nombre(e.get("jugador")))}</b> se quedó solo y oyó una voz: la de '
-                     f'<b>{esc(nombre(e.get("otro")))}</b>.<div style="margin-top:6px">{reproductor(e.get("archivo"))}</div></div>')
+            frase = _("{quien} se quedó solo y oyó una voz: la de {otro}.").format(
+                quien=f'<b>{esc(nombre(e.get("jugador")))}</b>', otro=f'<b>{esc(nombre(e.get("otro")))}</b>')
+            h.append(f'<div class="card">{frase}<div style="margin-top:6px">{reproductor(e.get("archivo"))}</div></div>')
 
     if gritos:
-        h.append("<h2>😱 Gritos de la noche</h2>")
+        h.append(f"<h2>{_('😱 Gritos de la noche')}</h2>")
         for f in gritos:
             ctx = contexto(f)
             h.append(f'<div class="card"><div class="row"><b>{esc(nombre(f["jugador"]))}</b><q>{esc(mostrar(f))}</q></div>'
@@ -366,23 +394,24 @@ function seguido(btn){{
 
     activos = [(t, txt) for t, txt in SUSTOS if cuenta[t]]
     if activos:
-        h.append("<h2>🎃 Sustos que saltaron</h2>")
+        h.append(f"<h2>{_('🎃 Sustos que saltaron')}</h2>")
         h.append('<div class="grid">' + "".join(f'<div class="card"><div class="num">{cuenta[t]}</div>{esc(txt)}</div>'
                                                 for t, txt in activos) + "</div>")
 
-    h.append("<h2>🗣️ Quién habló más</h2><div class='card'>")
+    h.append(f"<h2>{_('🗣️ Quién habló más')}</h2><div class='card'>")
     for j, n in sorted(habla.items(), key=lambda x: -x[1]):
         h.append(f'<div class="row" style="margin:6px 0"><span class="who">{esc(j)}</span><div class="barbox">'
                  f'<div class="bar" style="width:{100 * n / maximo:.0f}%"></div></div><span class="dim">{n}</span></div>')
     h.append("</div>")
 
     if mejores:
-        h.append("<h2>💬 Frases de la noche</h2>")
+        h.append(f"<h2>{_('💬 Frases de la noche')}</h2>")
         for f in mejores:
             h.append(f'<div class="card"><div class="row"><b>{esc(nombre(f["jugador"]))}</b><q>{esc(f["texto"])}</q></div>'
                      f'<div style="margin-top:6px">{reproductor(audio_de(f))}</div></div>')
 
-    h.append(f'<footer>MirageVoces · generado el {dt.datetime.now():%d/%m/%Y %H:%M}</footer></main></body></html>')
+    generado = _("MirageVoces · generado el {fecha}").format(fecha=f"{dt.datetime.now():%d/%m/%Y %H:%M}")
+    h.append(f'<footer>{generado}</footer></main></body></html>')
 
     carpeta = os.path.join(mirage_dir, "Biblioteca", "noches")
     os.makedirs(carpeta, exist_ok=True)
@@ -395,8 +424,7 @@ function seguido(btn){{
 if __name__ == "__main__":
     import sys
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    with open(os.path.join(AQUI, "config.json"), encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = cargar_config()
     mirage = os.path.join(cfg["carpeta_juego"], "Mirage")
     try:
         with open(os.path.join(mirage, "Centralizado", "jugadores.json"), encoding="utf-8") as f:

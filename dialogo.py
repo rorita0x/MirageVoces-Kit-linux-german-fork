@@ -12,6 +12,8 @@ import os
 import random
 import re
 
+from configuracion import IDIOMA
+
 # ---------------------------------------------------------------- actos de cada frase
 ACTOS = [
     # (acto, patrones sobre el texto normalizado)
@@ -37,6 +39,17 @@ ACTOS = [
     ("grito", [r"\ba{3,}h*\b", r"\bah{2,}\b", r"\bno no no\b", r"\bjoder\b", r"\bhostia\b", r"\bmadre mia\b"]),
     ("adios", [r"\b(adios|hasta luego|nos vemos)\b"]),
 ]
+# Lo que se busca con una pregunta (ver intencion())
+DONDE = r"donde (\w+ ){0,2}(estas|estais|andas|andais|te has metido)"
+OIR = r"(me|nos) (oyes|ois|escuchas|escuchais|copias)"
+ESTADO = r"(estas|estais|sigues) (bien|vivos?)|te ha pasado algo|todo bien"
+VENIR = r"\b(vienes|venis|te vienes|vas a venir|me sigues)\b"
+SI = r"(sí|vale|claro|ok|okey|venga|dale|por supuesto)\b"
+RELLENO = {"eh", "oye", "ey", "hey", "tio", "tia", "hola", "y", "que", "a"}
+
+if IDIOMA == "de":
+    from idioma_de import ACTOS, DONDE, ESTADO, OIR, RELLENO, SI, VENIR  # noqa: F811
+
 _ACTOS = [(a, [re.compile(p) for p in ps]) for a, ps in ACTOS]
 
 
@@ -45,7 +58,7 @@ def actos_de(norm, crudo=""):
     res = {a for a, ps in _ACTOS if any(p.search(norm) for p in ps)}
     # "Si." / "Vale, vale" / "Claro": solo si la frase es corta y empieza asi (y "si" con tilde).
     bajo = crudo.lower().strip(" ¡!¿?.,")
-    if len(norm.split()) <= 5 and re.match(r"(sí|vale|claro|ok|okey|venga|dale|por supuesto)\b", bajo):
+    if len(norm.split()) <= 5 and re.match(SI, bajo):
         res.add("si")
     if "?" in crudo or "¿" in crudo:
         res.add("pregunta")
@@ -81,13 +94,13 @@ def intencion(norm, crudo, es_nombre):
     if not palabras or len(palabras) > 20:
         return None
     pregunta = "pregunta" in a
-    if re.search(r"donde (\w+ ){0,2}(estas|estais|andas|andais|te has metido)", norm):
+    if re.search(DONDE, norm):
         return "donde"
-    if re.search(r"(me|nos) (oyes|ois|escuchas|escuchais|copias)", norm):
+    if re.search(OIR, norm):
         return "oir"
-    if re.search(r"(estas|estais|sigues) (bien|vivos?)|te ha pasado algo|todo bien", norm) and (pregunta or len(palabras) <= 6):
+    if re.search(ESTADO, norm) and (pregunta or len(palabras) <= 6):
         return "estado"
-    if re.search(r"\b(vienes|venis|te vienes|vas a venir|me sigues)\b", norm) and (pregunta or len(palabras) <= 6):
+    if re.search(VENIR, norm) and (pregunta or len(palabras) <= 6):
         return "venir"
     if "que_pasa" in a:
         return "que_pasa"
@@ -100,8 +113,7 @@ def intencion(norm, crudo, es_nombre):
     if "aviso" in a and len(palabras) <= 6:
         return "aviso"
     resto = [w for w in palabras if not es_nombre(w)]
-    relleno = {"eh", "oye", "ey", "hey", "tio", "tia", "hola", "y", "que", "a"}
-    if len(resto) < len(palabras) and all(w in relleno for w in resto):
+    if len(resto) < len(palabras) and all(w in RELLENO for w in resto):
         return "llamada"            # "¿Leo?", "Max, Max", "Eh, Ana"
     if "saludo" in a and len(palabras) <= 4:
         return "saludo"

@@ -31,6 +31,7 @@ import time
 import unicodedata
 import warnings
 
+from configuracion import IDIOMA, archivo_del_idioma, cargar_config
 from monstruos import MONSTRUOS, importar_monstruos, resumen_monstruos
 from respuestas import Respuestas
 
@@ -44,7 +45,7 @@ FFMPEG_OPUS = ["-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "24k", "-f
 
 
 def normalizar(texto):
-    texto = unicodedata.normalize("NFD", texto.lower())
+    texto = unicodedata.normalize("NFD", texto.lower().replace("ß", "ss"))
     texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9ñ ]", " ", texto)).strip()
 
@@ -63,6 +64,15 @@ META = re.compile(r"\b(mods?|whisper|prueba de voces|pruebas de voces|funciona|f
                   r"config|thunderstore|instalar|instalado|servidor|ordenador|micro|microfono|grabando|grabacion|"
                   r"grabar|audios?|programa|script|virus|antivirus|subtitul\w*|suscrib\w*|intensidad|actualiza\w*|"
                   r"descarga\w*|calibr\w*|mirage)\b")
+# Muletillas que pueden ir con un nombre suelto ("eh, Ana"), risas y lo que se le da a Whisper como contexto.
+MULETILLAS = {"eh", "oye", "ey", "hey", "tio", "tia", "hola", "a", "y", "que", "e", "o", "ah"}
+RISA = r"(ja|je|ji|ha){2,}j?"
+PROMPT = "Partida de Lethal Company. Hablan de: {palabras}. Se llaman: {nombres}."
+
+if IDIOMA == "de":
+    import idioma_de
+    PEGADAS, MULETILLAS, RISA, PROMPT = idioma_de.PEGADAS, idioma_de.MULETILLAS, idioma_de.RISA, idioma_de.PROMPT
+    META = re.compile(idioma_de.META)
 
 
 def cargar_apodos(ruta=os.path.join(AQUI, "apodos.txt")):
@@ -78,6 +88,35 @@ def cargar_apodos(ruta=os.path.join(AQUI, "apodos.txt")):
                 for apodo in apodos.split(","):
                     if apodo.strip():
                         alias[apodo.strip()] = steam.strip()
+    except OSError:
+        pass
+    return alias
+
+
+def cargar_apodos_mod(ruta):
+    """El campo "Apodos" de la config del mod ([Whisper en vivo], se puede cambiar dentro del juego con LethalConfig):
+    'NombreSteam=Apodo1,Apodo2; Otro=Apodo' -> {apodo: NombreSteam}. ruta: config_mod en config.local.json."""
+    alias = {}
+    if not ruta:
+        return alias
+    seccion = None
+    try:
+        with open(ruta, encoding="utf-8-sig") as f:
+            for linea in f:
+                linea = linea.strip()
+                if linea.startswith("["):
+                    seccion = linea.strip("[]")
+                    continue
+                clave, _, valor = linea.partition("=")
+                if seccion != "Whisper en vivo" or clave.strip() != "Apodos":
+                    continue
+                for entrada in valor.split(";"):
+                    partes = entrada.split("=")
+                    if len(partes) != 2 or not partes[0].strip():
+                        continue
+                    for apodo in partes[1].split(","):
+                        if apodo.strip():
+                            alias[apodo.strip()] = partes[0].strip()
     except OSError:
         pass
     return alias
@@ -140,7 +179,8 @@ class Curador:
         """Lee jugadores.json (lo escribe el mod) y apodos.txt, y actualiza los nombres que cuentan como 'nombre'."""
         self.jugadores = self._cargar_jugadores()
         self.alias = dict(self.cfg.get("alias_amigos") or {})
-        self.alias.update(cargar_apodos())
+        self.alias.update(cargar_apodos_mod(self.cfg.get("config_mod")))
+        self.alias.update(cargar_apodos())  # apodos.txt manda
         nombres = list(self.cfg.get("nombres_amigos", [])) + list(self.jugadores.values()) + list(self.alias.keys())
         self.nombres = sorted({normalizar(n) for n in nombres if normalizar(n)})
 
@@ -196,13 +236,15 @@ class Curador:
 
     def vocabulario(self):
         """Texto que se le da a Whisper como contexto para que escriba bien vuestros nombres y las palabras del
-        juego ("Bracken" y no "braquen", y vuestros nombres). Sale de diccionario.txt y de los nombres y apodos."""
-        ruta = os.path.join(AQUI, "diccionario.txt")
+        juego ("Bracken" y no "braquen", y vuestros nombres). Sale de diccionario.txt (o diccionario.<idioma>.txt)
+        y de los nombres y apodos: si cambian (apodos.txt, el menu del juego, alguien nuevo), se rehace al momento."""
+        ruta = archivo_del_idioma("diccionario.txt", self.cfg.get("idioma", "es"))
         try:
             cambio = os.path.getmtime(ruta)
         except OSError:
             cambio = 0
-        if self._vocab_cache[0] == cambio and self._vocab_cache[1] is not None and cambio:
+        clave = (ruta, cambio, tuple(sorted(self.alias.items())), tuple(sorted(self.jugadores.values())))
+        if self._vocab_cache[0] == clave and self._vocab_cache[1] is not None:
             return self._vocab_cache[1], self._vocab_cache[2]
         palabras = []
         try:
@@ -230,7 +272,7 @@ class Curador:
         # Whisper solo usa los ultimos 223 "tokens" del texto: entran todos los nombres y, despues, las palabras
         # del diccionario por orden (lo de arriba del archivo es lo mas importante) mientras quepan.
         def armar(pal):
-            return ("Partida de Lethal Company. Hablan de: " + ", ".join(pal) + ". Se llaman: " + ", ".join(nombres) + ".")
+            return PROMPT.format(palabras=", ".join(pal), nombres=", ".join(nombres))
         try:
             import whisper
             tok = whisper.tokenizer.get_tokenizer(multilingual=True, language=self.cfg["idioma"], task="transcribe")
@@ -245,7 +287,7 @@ class Curador:
         texto = armar(palabras) if nombres or palabras else None
         conocidas = {normalizar(x) for x in nombres + palabras}
         conocidas = {w for x in conocidas for w in x.split()}
-        self._vocab_cache = (cambio, texto, conocidas)
+        self._vocab_cache = (clave, texto, conocidas)
         return texto, conocidas
 
     def transcribir(self, ruta, rapido=False):
@@ -302,7 +344,7 @@ class Curador:
         if META.search(n) and not set(cats) & {"grito", "risa", "ayuda"}:
             return [], "habla del mod / de tecnologia"
         # Risas y gritos se escriben de mil formas ("jajajaja", "aaaah", "ayyy"): se reconocen por su forma.
-        if "risa" not in cats and any(re.fullmatch(r"(ja|je|ji|ha){2,}j?", w) for w in palabras):
+        if "risa" not in cats and any(re.fullmatch(RISA, w) for w in palabras):
             cats.append("risa")
         if "grito" not in cats and any(re.fullmatch(r"a{2,}h*|ah{2,}|ay+|a+y+", w) for w in palabras):
             cats.append("grito")
@@ -613,8 +655,7 @@ class Curador:
                 encontrados.add(quien[nombre])
                 while f" {nombre} " in resto:
                     resto = resto.replace(f" {nombre} ", " ")
-        muletillas = {"eh", "oye", "ey", "hey", "tio", "tia", "hola", "a", "y", "que", "e", "o", "ah"}
-        if len(encontrados) != 1 or any(w not in muletillas for w in resto.split()):
+        if len(encontrados) != 1 or any(w not in MULETILLAS for w in resto.split()):
             return None
         return encontrados.pop()
 
@@ -805,8 +846,7 @@ def main():
                     help="vuelve a transcribir y clasificar las frases guardadas con el modelo actual")
     ap.add_argument("--config", default=os.path.join(AQUI, "config.json"))
     args = ap.parse_args()
-    with open(args.config, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = cargar_config(args.config)
     if not os.path.isdir(cfg["carpeta_juego"]):
         sys.exit(f"No encuentro el juego en {cfg['carpeta_juego']}. Cambia 'carpeta_juego' en config.json.")
 

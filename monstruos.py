@@ -15,12 +15,14 @@ import re
 import subprocess
 
 MONSTRUOS = {"bracken": "Bracken"}
-MOMENTOS = {
-    "acecho": ["acecho", "acechar", "seguimiento", "sigilo", "susurro", "susurros"],
-    "pillado": ["pillado", "pillar", "visto", "descubierto", "huida"],
-    "persecucion": ["persecucion", "perseguir", "enfadado", "enfado", "ataque", "caza"],
-    "muerte": ["muerte", "matar", "asesinato", "mata", "kill"],
-    "arrastre": ["arrastre", "arrastrar", "cadaver", "llevar"],
+MOMENTOS = {   # tambien en aleman: Importar/Bracken/anschleichen/ ... (sin dieresis: "flustern" = "flüstern")
+    "acecho": ["acecho", "acechar", "seguimiento", "sigilo", "susurro", "susurros",
+               "anschleichen", "schleichen", "lauern", "flustern"],
+    "pillado": ["pillado", "pillar", "visto", "descubierto", "huida", "erwischt", "entdeckt", "gesehen", "ertappt"],
+    "persecucion": ["persecucion", "perseguir", "enfadado", "enfado", "ataque", "caza",
+                    "verfolgung", "jagd", "wutend", "wut", "angriff"],
+    "muerte": ["muerte", "matar", "asesinato", "mata", "kill", "tod", "toten"],
+    "arrastre": ["arrastre", "arrastrar", "cadaver", "llevar", "schleifen", "wegziehen", "ziehen", "leiche"],
 }
 
 

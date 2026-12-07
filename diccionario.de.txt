@@ -1,0 +1,15 @@
+# Wörterbuch für Whisper: Wörter, die ihr oft sagt und die Whisper falsch schreibt (wird bei "idioma": "de" benutzt).
+# Eins oder mehrere pro Zeile, mit Kommas getrennt. Zeilen mit # werden ignoriert. Wichtiges zuerst: es passt nicht alles rein.
+# Namen und Spitznamen (apodos.txt und das Feld "Apodos" im Spiel-Menü) kommen automatisch dazu.
+# Änderungen gelten sofort.
+
+# Monster
+Bracken, Jester, Coil-head, Thumper, Hoarding bug, Snare flea, Hygrodere, Spore lizard, Nutcracker
+Baboon hawk, Eyeless dog, Forest giant, Earth Leviathan, Old Bird, Butler, Masked, Mimic, Barber, Maneater
+
+# Spiel
+Schiff, Schrott, Quote, Terminal, Hebel, Taschenlampe, Walkie, Scanner, Scrap, Company, Mond, abheben, landen
+Feuertür, Haupteingang, Notausgang, Falle, Mine, Geschütz, Signal Translator, Teleporter, Aufzug, Apparatus, Schaufel
+
+# Eure Sprüche
+Stimmtest starten, hol den Bracken, Alter, Digga, Scheiße, Vorsicht, Hilfe, wo bist du?, ist da jemand?, hörst du mich?

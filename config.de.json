@@ -1,0 +1,35 @@
+{
+  "categorias": {
+    "ayuda":      ["hilfe", "hilf mir", "helft mir", "rettet mich", "rette mich", "ich sterbe", "es hat mich", "er hat mich",
+                   "der hat mich", "ich stecke fest", "ich komme nicht raus", "ich komm nicht raus", "lasst mich nicht",
+                   "lass mich nicht", "hol mich hier raus", "holt mich hier raus"],
+    "llamada":    ["wo bist du", "wo seid ihr", "hallo", "ist da jemand", "ist hier jemand", "horst du mich", "hort ihr mich",
+                   "bist du da", "hey", "ich hab mich verlaufen", "ich habe mich verlaufen", "antwortet", "antworte", "leute",
+                   "jungs"],
+    "respuesta":  ["ich bin hier", "hier bin ich", "bin noch da", "ich komme", "mir gehts gut", "mir geht es gut",
+                   "ich bin bei dir", "bin unterwegs"],
+    "seguir":     ["komm", "kommt", "hier lang", "hier entlang", "folg mir", "folgt mir", "los", "gehen wir", "lauf", "lauft",
+                   "renn", "rennt", "rein da", "hoch da"],
+    "aviso":      ["vorsicht", "achtung", "pass auf", "passt auf", "weg da", "zuruck", "komm nicht", "geh nicht rein", "monster",
+                   "viech", "hinter dir", "hinter euch", "er ist hier", "es ist hier", "da ist was"],
+    "botin":      ["schrott", "scrap", "schau mal", "guck mal", "hab was gefunden", "ich habe was gefunden", "schlussel", "geld",
+                   "goldbarren", "loot", "beute"],
+    "nave":       ["schiff", "tur", "hebel", "abheben", "wir hauen ab", "ausgang", "raus hier"],
+    "afirmacion": ["ja", "okay", "ok", "klar", "genau", "passt", "alles klar", "jo"],
+    "risa":       ["haha", "hehe", "hahaha", "lachen"],
+    "grito":      ["nein nein nein", "oh gott", "scheisse", "verdammt", "ach du scheisse"]
+  },
+
+  "frases_basura": [
+    "untertitel",
+    "amara org",
+    "copyright wdr",
+    "im auftrag des zdf",
+    "ard text",
+    "vielen dank furs zuschauen",
+    "danke furs zuschauen",
+    "bis zum nachsten mal",
+    "abonniert den kanal",
+    "musik"
+  ]
+}
