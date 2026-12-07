@@ -1,6 +1,6 @@
 # MirageVoces – Kit del anfitrión / Host Kit
 
-**🆕 [What's new](#-whats-new--novedades) · 🇬🇧 [English](#-english) · 🇪🇸 [Español](#-español)**
+**🆕 [What's new](#-whats-new--novedades) · 🇬🇧 [English](#-english) · 🇪🇸 [Español](#-español) · 🐧 [Linux · Deutsch](#-linux-proton--deutsch)**
 
 Host kit for the Lethal Company mod **[MirageVoces](https://thunderstore.io/c/lethal-company/p/Lloreria/MirageVoces/)**.
 Without it, the mod does very little.
@@ -13,6 +13,11 @@ Without it, the mod does very little.
 ## 🆕 What's new · Novedades
 
 ### Host Kit
+**1.2** · 2026-12-07 · *Linux (Proton) and German · Linux (Proton) y alemán*
+- Runs on **Linux**: the game under Proton asks, a systemd user unit starts Whisper natively, on **AMD (ROCm)**, NVIDIA or CPU. See [Linux · Deutsch](#-linux-proton--deutsch). · *Funciona en **Linux**, con gráficas **AMD (ROCm)**, NVIDIA o CPU.*
+- **German** speech rules (`"idioma": "de"`), including the mod's built-in phrases: *"Ist da jemand?"*, *"Hol den Bracken"*, *"Stimmtest starten"*. · *Reglas en **alemán**, también las frases del propio mod.*
+- Nicknames can also be set in-game (LethalConfig → `Apodos`), and Whisper picks up new names without a restart. · *Los apodos también se cambian dentro del juego y Whisper los usa sin reiniciar.*
+
 **1.1** · 2026-11-06 · *Live Whisper keeps up with big lobbies · Whisper en vivo aguanta partidas con mucha gente*
 - Only listens to players **alive on a moon**: ship talk and dead players are skipped, so it no longer falls behind with 8-10 people. · *Solo escucha a los **vivos en una luna**: lo que se dice en la nave o estando muerto se ignora, y ya no se retrasa con 8-10 personas.*
 - One line at a time, newest first, with a faster mode when lines pile up. · *De una en una, lo más nuevo primero, y modo rápido cuando hay cola.*
@@ -65,7 +70,7 @@ It uses **Whisper** (OpenAI's speech recognition) and runs **locally, offline**.
 | **Night recap**: web page with deaths, screams and best lines, with audio | ❌ | ✅ |
 
 ### Requirements
-- **Windows 10 or 11.**
+- **Windows 10 or 11.** On Linux, see [Linux · Deutsch](#-linux-proton--deutsch).
 - **Lethal Company** with a mod manager (Thunderstore Mod Manager, r2modman or Gale) and, in your profile:
   [MirageVoces](https://thunderstore.io/c/lethal-company/p/Lloreria/MirageVoces/) and
   [Mirage](https://thunderstore.io/c/lethal-company/p/qwbarch/Mirage/) (or a compatible fork).
@@ -143,6 +148,53 @@ Ideas in [`docs/GUION_BRACKEN.txt`](docs/GUION_BRACKEN.txt).
 ### Uninstall
 Delete the kit folder and `BepInEx\plugins\MirageVoces-Anfitrion` from your profile. To also delete the saved
 voices: `Lethal Company\Mirage\Biblioteca`, `Centralizado` and `Papelera`.
+
+---
+
+## 🐧 Linux (Proton) · Deutsch
+
+The game runs under Proton and cannot start a native Linux program. So on Linux the host plugin only leaves a
+request file (`linux/arrancar.txt`), and a **systemd user unit** (`mirage-voces.path`) starts Whisper natively,
+on the GPU. It stops by itself a few seconds after you close the game, as on Windows.
+
+### Requirements
+- [`uv`](https://docs.astral.sh/uv/), `ffmpeg` (with libopus) and systemd (user session).
+- **AMD** (RDNA2/RDNA3, PyTorch for ROCm), **NVIDIA** (CUDA) or CPU. ROCm itself doesn't need to be installed:
+  PyTorch brings it along. About **20 GB** of free space (the ROCm build of PyTorch is large).
+- MirageVoces and Mirage in a **Gale** or **r2modman** profile, launched once.
+
+### Installation
+Close the game and run, from the kit folder:
+```bash
+linux/instalar.sh --idioma de     # or --idioma es; optional: --modelo turbo|small|base
+```
+By itself, it:
+- creates `.venv` (Python 3.12) with PyTorch for your GPU and Whisper, downloads the model and warms it up;
+  for RDNA2/RDNA3 cards ROCm doesn't list (e.g. RX 6600/6650 XT), it sets `HSA_OVERRIDE_GFX_VERSION` in `linux/entorno`;
+- finds the game, your Steam name and every profile with MirageVoces, copies the host plugin and sets in
+  `lloreria.miragevoces.cfg`: `Python = linux`, `Script = Z:\…\mirage_vivo.py` and, for German, `Frase para invocar = hol den`;
+- writes your settings to `config.local.json` (not tracked by git) and enables `mirage-voces.path`.
+
+Run it again after moving the kit folder or adding a profile. Then **just host** from your profile.
+
+### Deutsch
+With `"idioma": "de"`, the kit uses German rules (`idioma_de.py`, `config.de.json`, `diccionario.de.txt`), and the
+host plugin (`[General] Idioma = de`) also translates the phrases built into the mod:
+
+| Say… | What happens |
+|---|---|
+| **"Stimmtest starten"** | Voice test |
+| **"Hol den Bracken"** / **"Hol den Jester"** | That monster spawns nearby (once per moon) |
+| **"Ist da jemand?"**, **"Wo bist du?"**, **"Hörst du mich?"**, **"Alles okay?"**, **"Kommst du?"** | Someone who can't really answer replies |
+
+**Nicknames:** in `apodos.txt`, or in-game: LethalConfig → MirageVoces → `Whisper en vivo` → **`Apodos`**
+(`SteamName=Nick1,Nick2; Other=Nick`). Changes reach Whisper within about 10 seconds; `apodos.txt` wins on conflicts.
+
+### Troubleshooting
+- Is it running? `systemctl --user status mirage-voces.service` and `journalctl --user -u mirage-voces.service`.
+- What Whisper understands: `Lethal Company/Mirage/Centralizado/Vivo/servidor.log`.
+- Uninstall: `systemctl --user disable --now mirage-voces.path`, delete `~/.config/systemd/user/mirage-voces.*`,
+  `.venv` and `BepInEx/plugins/MirageVoces-Anfitrion` in your profile.
 
 ---
 
