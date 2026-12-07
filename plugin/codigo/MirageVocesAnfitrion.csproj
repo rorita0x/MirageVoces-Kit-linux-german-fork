@@ -6,7 +6,7 @@
     <AssemblyName>MirageVoces.Anfitrion</AssemblyName>
     <RootNamespace>MirageVoces.Anfitrion</RootNamespace>
     <LangVersion>8.0</LangVersion>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="BepInEx"><HintPath>$(ProfileDir)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(ProfileDir)\BepInEx\core\0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MirageVoces"><HintPath>$(ProfileDir)\BepInEx\plugins\Lloreria-MirageVoces\MirageVoces.dll</HintPath><Private>false</Private></Reference>
