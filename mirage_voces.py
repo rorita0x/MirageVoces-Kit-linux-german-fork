@@ -20,6 +20,7 @@ Uso:  python mirage_voces.py [--simular] [--config ruta]
 """
 import argparse
 import datetime as dt
+import difflib
 import itertools
 import json
 import os
@@ -333,14 +334,34 @@ class Curador:
         # Con el diccionario, en un ruido Whisper a veces "lee" palabras de la lista: si casi seguro no hay voz
         # y todo lo que escribe sale de la lista, no se cuenta.
         dichas = normalizar(texto).split()
-        if dichas and sil > 0.5 and all(w in conocidas for w in dichas):
-            texto, palabras = "", []
+        de_la_lista = bool(dichas) and all(w in conocidas for w in dichas)
         # Una risa o un ruido largo lo "rellena" repitiendo una palabra de la lista ("Max, max, max..."): eso no es
         # que nombren a nadie. Se queda como risa para que no cuente como nombre.
         seguidas = max((sum(1 for _ in g) for _, g in itertools.groupby(dichas)), default=0)
-        if seguidas >= 4 and any(w in conocidas and dichas.count(w) >= 4 for w in set(dichas)):
+        repetida = seguidas >= 4 and any(w in conocidas and dichas.count(w) >= 4 for w in set(dichas))
+        # turbo casi nunca da no_speech_prob alto: en un ruido (respiracion, teclado, el juego) escribe palabras de la
+        # lista ("Schiff, Schiff, Schiff."). Si todo sale de la lista, se escucha otra vez sin ella: si entonces suena
+        # a risa, es risa; si no aparece ninguna de esas palabras (ni parecida), nadie las dijo. Un "¡Bracken!" o un
+        # "¡Ana!" de verdad se oye igual sin lista.
+        otra = self._sin_lista(modelo, audio, opciones) if prompt and (repetida or de_la_lista) else None
+        if otra is not None and any(re.fullmatch(RISA, w) for w in otra):
             texto, palabras = "jajaja", []
+        elif otra is not None and not any(difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+                                          for a in set(dichas) for b in otra):
+            texto, palabras = "", []
+        elif repetida:
+            texto, palabras = "jajaja", []
+        elif de_la_lista and sil > 0.5:
+            texto, palabras = "", []
         return {"texto": texto, "dur": dur, "confianza": conf, "silencio": sil, "palabras": palabras}
+
+    @staticmethod
+    def _sin_lista(modelo, audio, opciones):
+        """Lo que entiende Whisper sin la lista de contexto (palabras normalizadas). Rapido: sin tiempos ni comparar."""
+        sin_lista = dict(opciones, initial_prompt=None, word_timestamps=False)
+        if "beam_size" in sin_lista:
+            sin_lista["beam_size"] = 1
+        return normalizar(modelo.transcribe(audio, **sin_lista)["text"]).split()
 
     # ---------- clasificacion ----------
     def clasificar(self, t):
