@@ -75,6 +75,22 @@ if IDIOMA == "de":
     META = re.compile(idioma_de.META)
 
 
+def whisper_sin_triton():
+    """AMD (ROCm): los kernels de Triton de Whisper (los tiempos de cada palabra) no compilan para estas graficas, y
+    Whisper los reintentaria en cada frase, con decenas de lineas de error en el registro cada vez. Se van directos a
+    las versiones normales de Whisper, que son las que acaba usando de todas formas. Con NVIDIA no cambia nada."""
+    import torch
+    if not torch.version.hip:
+        return
+    import whisper.timing as wt
+    if getattr(wt, "_sin_triton", False):
+        return
+    mediana = wt.median_filter
+    wt.dtw = lambda x: wt.dtw_cpu(x.double().cpu().numpy())
+    wt.median_filter = lambda x, ancho: mediana(x.cpu(), ancho).to(x.device)
+    wt._sin_triton = True
+
+
 def cargar_apodos(ruta=os.path.join(AQUI, "apodos.txt")):
     """apodos.txt: 'NombreDeSteam: apodo1, apodo2' por linea -> {apodo: NombreDeSteam}."""
     alias = {}
@@ -226,6 +242,7 @@ class Curador:
             nombre = self.cfg.get("modelo_whisper_cpu", "base") if self.dispositivo == "cpu" and self.en_vivo \
                 else self.cfg["modelo_whisper"]
             print(f"Cargando Whisper ({nombre}) en {'la grafica' if self.dispositivo == 'cuda' else 'el procesador'}...")
+            whisper_sin_triton()
             self.modelo = whisper.load_model(nombre, device=self.dispositivo)
         return self.modelo
 

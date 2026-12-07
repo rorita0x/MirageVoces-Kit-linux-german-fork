@@ -19,8 +19,10 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
+from configuracion import a_wine, cargar_config
 from dialogo import Repertorio
 from mirage_voces import AQUI, Curador, normalizar
 from resumen_noche import generar as generar_resumen
@@ -138,6 +140,21 @@ def volumen(ruta):
     return round(db(audio), 1), round(max(db(t) for t in trozos), 1)
 
 
+def latido_servidor(ruta, parar):
+    """Toca 'ruta' cada 5 s mientras el servidor sigue vivo (tambien mientras carga Whisper). En Linux el plugin del
+    anfitrion no arranca el proceso (lo hace systemd): sabe que esta en marcha por este archivo."""
+    def bucle():
+        while True:
+            try:
+                with open(ruta, "w") as f:
+                    f.write(str(time.time()))
+            except OSError:
+                pass
+            if parar.wait(5):
+                return
+    threading.Thread(target=bucle, daemon=True).start()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=os.path.join(AQUI, "config.json"))
@@ -154,13 +171,15 @@ def main():
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     else:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
-    with open(args.config, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = cargar_config(args.config)
 
     c = Curador(cfg, simular=False)
     c.en_vivo = True
     vivo = os.path.join(c.central, "Vivo")
     os.makedirs(vivo, exist_ok=True)
+    ruta_latido_servidor = os.path.join(vivo, "servidor_latido.txt")
+    parar_latido = threading.Event()
+    latido_servidor(ruta_latido_servidor, parar_latido)
     ruta_resultados = os.path.join(vivo, "resultados.jsonl")
     ruta_latido = os.path.join(vivo, "latido.txt")
 
@@ -230,7 +249,9 @@ def main():
                         print("El juego ya no da senales: cierro.")
                         break
                 except OSError:
-                    if ahora - ultimo_jugadores > args.latido:
+                    # Sin latido.txt: el juego no llego a arrancar la partida (o se borro). No esperar para siempre.
+                    if ahora - inicio_sesion > max(args.latido, 120):
+                        print("El juego no da senales: cierro.")
                         break
             if ahora - ultimo_jugadores > 10:
                 c.recargar_jugadores()
@@ -351,7 +372,9 @@ def main():
                                                      nombre_de_clave)
                     if cand:
                         linea["intencion"] = intent
-                        linea["respuestas"] = [{k: x[k] for k in ("voz", "wav", "opus", "texto")} for x in cand]
+                        # Las rutas, como las ve el mod (en Linux, dentro de Proton: Z:\home\...)
+                        linea["respuestas"] = [{"voz": x["voz"], "wav": a_wine(x["wav"]), "opus": a_wine(x["opus"]),
+                                                "texto": x["texto"]} for x in cand]
                         repertorio.usada(cand[0]["wav"])
                         print(f"    respuesta ({intent}): {cand[0]['voz']}: \"{cand[0]['texto']}\"")
                 except Exception as ex:
@@ -372,6 +395,11 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        parar_latido.set()
+        try:
+            os.remove(ruta_latido_servidor)
+        except OSError:
+            pass
         salida.close()
         tarde.close()
         c.aparcar_ausentes(None)  # al cerrar, todo vuelve a su sitio

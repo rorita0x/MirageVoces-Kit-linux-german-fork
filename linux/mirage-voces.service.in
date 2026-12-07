@@ -1,0 +1,10 @@
+# Plantilla: linux/instalar.sh cambia @KIT@ por la carpeta del kit y la instala en ~/.config/systemd/user/.
+[Unit]
+Description=MirageVoces: Whisper en vivo (mirage_vivo.py)
+
+[Service]
+Type=simple
+WorkingDirectory=@KIT@
+EnvironmentFile=-@KIT@/linux/entorno
+ExecStart=@KIT@/linux/vivo.sh
+Nice=5

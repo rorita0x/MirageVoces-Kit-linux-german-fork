@@ -2,3 +2,10 @@ __pycache__/
 *.pyc
 # Lo que crea cada uno al usarlo (nombres, rutas): no se sube
 config.local.json
+
+# Linux: entorno de Python, compilacion del plugin y archivos que crea el kit al usarlo
+.venv/
+plugin/codigo/bin/
+plugin/codigo/obj/
+linux/entorno
+linux/arrancar.txt

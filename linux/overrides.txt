@@ -1,0 +1,3 @@
+# Whisper zieht unter Linux das NVIDIA-triton nach; das ueberschreibt das "triton" von PyTorch ROCm.
+# Whisper braucht es nicht (es faellt ohne Triton-Kernel auf PyTorch zurueck).
+triton ; sys_platform == "never"

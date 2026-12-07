@@ -1,0 +1,10 @@
+# Plantilla: linux/instalar.sh cambia @KIT@ por la carpeta del kit y la instala en ~/.config/systemd/user/.
+[Unit]
+Description=MirageVoces: arranca Whisper en vivo cuando el juego lo pide
+
+[Path]
+PathExists=@KIT@/linux/arrancar.txt
+Unit=mirage-voces.service
+
+[Install]
+WantedBy=default.target
