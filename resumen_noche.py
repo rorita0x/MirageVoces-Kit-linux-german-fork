@@ -195,7 +195,7 @@ def generar(mirage_dir, nombres=None, salida=None):
     # ---- respuestas: la pregunta (con su audio) y lo que contesto el bicho ----
     respuestas = []
     for e in (e for e in eventos if e["tipo"] == "respuesta"):
-        texto_pregunta, _, como = (e.get("detalle") or "").partition(" -> ")
+        texto_pregunta, _sep, como = (e.get("detalle") or "").partition(" -> ")  # "_" es la traduccion
         preg = [f for f in frases if de(f, e.get("otro")) and e["t"] - 40 <= f["t"] <= e["t"] + 2]
         exacta = [f for f in preg if f["texto"].strip() == texto_pregunta.strip()]
         pregunta = (exacta or preg[-1:] or [None])[-1]
